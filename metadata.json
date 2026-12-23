@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix Remix Remix My Library",
+  "description": "Mobile-first offline-capable Progressive Web App for browsing, reading, and managing a digital library.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

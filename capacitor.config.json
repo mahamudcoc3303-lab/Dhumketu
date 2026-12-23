@@ -1,0 +1,8 @@
+{
+  "appId": "com.rdslibrary.app",
+  "appName": "RDS Library",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#041238"
+  }
+}

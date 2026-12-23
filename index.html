@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="bn">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>My Library</title>
+    <meta name="description" content="Mobile-first offline-capable digital library for folders, PDFs, media, notices, and links." />
+    <meta property="og:title" content="My Library" />
+    <meta property="og:description" content="Mobile-first offline-capable digital library for folders, PDFs, media, notices, and links." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- PWA & Mobile Capabilities -->
+    <meta name="theme-color" content="#1D4ED8" id="meta-theme-color" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="My Library" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/png" href="./icon-192.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+
+    <!-- Google Fonts: Noto Sans Bengali, Plus Jakarta Sans, JetBrains Mono (non-blocking) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+Bengali:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+
+    <!-- Apply saved theme early to prevent flash of unstyled content -->
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('libTheme');
+          var dark =
+            saved === 'dark' ||
+            (!saved && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) {
+            document.documentElement.setAttribute('data-theme', 'dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+
+    <link rel="stylesheet" href="./styles.css" />
+    <!-- PDF.js from CDN (async so slow external CDNs never block initial page load) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" async></script>
+    <script src="./app.js" defer></script>
+    <script type="module" src="/src/main.tsx"></script>
+  </head>
+  <body>
+    <!-- Animated Splash Screen -->
+    <div id="splash-screen" class="splash-screen" role="presentation">
+      <img
+        src="./assets/aistudio/Glowing_book_logo_animation_96306ce2_fd4e3fe8.gif"
+        alt="RDS Library"
+        class="splash-gif"
+      />
+    </div>
+    <script>
+      (function () {
+        setTimeout(function () {
+          var el = document.getElementById('splash-screen');
+          if (el && el.parentNode) {
+            el.classList.add('splash-hide');
+            setTimeout(function () {
+              if (el.parentNode) el.parentNode.removeChild(el);
+            }, 460);
+          }
+        }, 4200);
+      })();
+    </script>
+
+    <!-- Offline Connectivity Banner -->
+    <div id="offline-banner" class="offline-banner hidden" role="status" aria-live="polite">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="2" y1="2" x2="22" y2="22"></line>
+        <path d="M8.5 16.5a5 5 0 0 1 7 0"></path>
+        <path d="M2 8.82a15 15 0 0 1 4.17-2.65"></path>
+        <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"></path>
+        <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"></path>
+        <path d="M5 13a10 10 0 0 1 5.24-2.76"></path>
+        <line x1="12" y1="20" x2="12.01" y2="20"></line>
+      </svg>
+      <span id="offline-banner-text">অফলাইন মোড — সংরক্ষিত ডেটা দেখানো হচ্ছে</span>
+    </div>
+
+    <!-- Setup Screen (shown only if API_URL is unconfigured/placeholder) -->
+    <section id="setup-screen" class="setup-screen hidden" aria-label="Backend Setup">
+      <div class="setup-card">
+        <div class="setup-logo">
+          <img src="./assets/aistudio/icon_072b3472.jpg" alt="RDS Library" width="72" height="72" />
+        </div>
+        <h1 id="setup-title">লাইব্রেরি সেটআপ</h1>
+        <p id="setup-desc" class="muted-text">
+          শুরু করতে আপনার Google Apps Script Web App URL দিন। পরে সেটিংস থেকে এটি পরিবর্তন করা যাবে।
+        </p>
+        <form id="setup-form" class="stack-form">
+          <label class="field-label" for="setup-api-input" id="setup-label">Apps Script URL</label>
+          <input
+            id="setup-api-input"
+            type="url"
+            class="text-input"
+            placeholder="https://script.google.com/macros/s/.../exec"
+            required
+          />
+          <button type="submit" class="btn btn-primary btn-full" id="setup-save-btn">সংরক্ষণ ও শুরু করুন</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Main Application Shell -->
+    <div id="app-shell" class="app-shell">
+      <!-- Top App Bar -->
+      <header class="top-bar">
+        <div class="top-bar-inner">
+          <button type="button" id="brand-home-btn" class="brand-btn" aria-label="Home">
+            <img src="./assets/aistudio/icon_072b3472.jpg" alt="" class="brand-icon" width="30" height="30" />
+            <span id="app-title" class="brand-title">My Library</span>
+          </button>
+
+          <div class="top-actions">
+            <button
+              type="button"
+              id="lang-toggle-btn"
+              class="icon-btn icon-btn-text"
+              title="Language"
+              aria-label="Toggle Language"
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              id="view-toggle-btn"
+              class="icon-btn"
+              title="Toggle View"
+              aria-label="Toggle Grid or List View"
+            ></button>
+            <button
+              type="button"
+              id="theme-toggle-btn"
+              class="icon-btn"
+              title="Toggle Theme"
+              aria-label="Toggle Light or Dark Theme"
+            ></button>
+            <button
+              type="button"
+              id="top-profile-btn"
+              class="icon-btn avatar-btn"
+              title="Profile"
+              aria-label="Open Profile"
+            ></button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Scrollable Viewport -->
+      <main id="main-content" class="main-content">
+        <!-- HOME TAB -->
+        <section id="tab-home" class="tab-panel active" aria-labelledby="nav-home-label">
+          <!-- Notice Marquee -->
+          <div id="notice-bar" class="notice-bar hidden">
+            <div class="notice-label" id="notice-badge-label">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m3 11 18-5v12L3 14v-3z"></path>
+                <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"></path>
+              </svg>
+              <span id="notice-title-text">নোটিস</span>
+            </div>
+            <div class="notice-marquee-viewport" id="notice-marquee-viewport" tabindex="0">
+              <div class="notice-marquee-track" id="notice-marquee-track"></div>
+            </div>
+            <button
+              type="button"
+              id="notice-manage-shortcut"
+              class="notice-edit-btn hidden"
+              aria-label="Manage Notices"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 20h9"></path>
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Home Utility Strip: Live Clock + Search + Sort -->
+          <div class="home-toolbar">
+            <!-- Digital Clock -->
+            <div id="clock-widget" class="clock-widget">
+              <div class="clock-time" id="clock-time">00:00:00</div>
+              <div class="clock-date" id="clock-date">—</div>
+            </div>
+
+            <!-- Search Bar -->
+            <div class="search-wrap">
+              <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <path d="m21 21-4.3-4.3"></path>
+              </svg>
+              <input
+                type="search"
+                id="search-input"
+                class="search-input"
+                placeholder="সব ফোল্ডারে খুঁজুন..."
+                autocomplete="off"
+              />
+              <button
+                type="button"
+                id="search-clear-btn"
+                class="search-clear hidden"
+                aria-label="Clear search"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18 6 6 18"></path>
+                  <path d="m6 6 12 12"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Breadcrumbs & Sort Row -->
+          <div class="nav-strip">
+            <nav id="breadcrumbs" class="breadcrumbs" aria-label="Folder Breadcrumbs"></nav>
+            <div class="sort-wrap">
+              <label for="sort-select" class="sr-only" id="sort-label">Sort</label>
+              <select id="sort-select" class="sort-select" aria-label="Sort items">
+                <option value="name">নাম (A–Z)</option>
+                <option value="newest">নতুন আগে</option>
+                <option value="type">ধরন অনুযায়ী</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Active Search Header (shown only when searching) -->
+          <div id="search-status-bar" class="search-status-bar hidden">
+            <span id="search-status-text"></span>
+            <button type="button" id="search-reset-link" class="text-link-btn"></button>
+          </div>
+
+          <!-- Folder & Items Listing -->
+          <div id="library-content" class="content-area"></div>
+        </section>
+
+        <!-- FAVORITES TAB -->
+        <section id="tab-favorites" class="tab-panel" aria-labelledby="nav-favs-label">
+          <div class="section-header">
+            <div>
+              <h1 class="section-title" id="favs-heading">ফেভারিট</h1>
+              <p class="section-subtitle" id="favs-subheading">এই ডিভাইসে তারকাচিহ্নিত আইটেমসমূহ</p>
+            </div>
+            <button type="button" id="favs-refresh-btn" class="btn btn-ghost btn-sm">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                <path d="M3 3v5h5"></path>
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+                <path d="M16 16h5v5"></path>
+              </svg>
+              <span id="favs-refresh-label">রিফ্রেশ</span>
+            </button>
+          </div>
+          <div id="favorites-content" class="content-area"></div>
+        </section>
+
+        <!-- OFFLINE TAB -->
+        <section id="tab-offline" class="tab-panel" aria-labelledby="nav-offline-label">
+          <div class="section-header">
+            <div>
+              <h1 class="section-title" id="offline-heading">অফলাইন</h1>
+              <p class="section-subtitle" id="offline-subheading">ইন্টারনেট ছাড়াই পড়ার জন্য সংরক্ষিত ফাইল</p>
+            </div>
+          </div>
+
+          <!-- Storage Usage Card -->
+          <div id="storage-card" class="info-card">
+            <div class="storage-row">
+              <span id="storage-title" class="info-card-title">ডিভাইস স্টোরেজ</span>
+              <span id="storage-numbers" class="tabular-text muted-text">—</span>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <div id="storage-bar-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <p id="storage-note" class="info-card-note"></p>
+          </div>
+
+          <div id="offline-content" class="content-area"></div>
+        </section>
+
+        <!-- EXAMS TAB -->
+        <section id="tab-exams" class="tab-panel" aria-labelledby="nav-exams-label">
+          <div id="exams-root"></div>
+        </section>
+
+        <!-- SIMULATIONS TAB -->
+        <section id="tab-simulations" class="tab-panel" aria-labelledby="nav-simulations-label">
+          <div id="simulations-root"></div>
+        </section>
+
+        <!-- PROFILE / SETTINGS TAB -->
+        <section id="tab-profile" class="tab-panel" aria-labelledby="nav-profile-label">
+          <div id="profile-content" class="profile-stack"></div>
+        </section>
+      </main>
+
+      <!-- Admin Floating Action Button -->
+      <button
+        type="button"
+        id="admin-fab"
+        class="fab hidden"
+        aria-label="Add Content"
+        title="Add Content"
+      >
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+      </button>
+
+      <!-- Bottom Navigation Bar -->
+      <nav class="bottom-nav" aria-label="Main Navigation">
+        <button type="button" class="nav-item active" data-tab="home">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            <polyline points="9 22 9 12 15 12 15 22"></polyline>
+          </svg>
+          <span id="nav-home-label">হোম</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="favorites">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+          </svg>
+          <span id="nav-favs-label">ফেভারিট</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="offline">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+          <span id="nav-offline-label">অফলাইন</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="exams">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect width="8" height="4" x="8" y="2" rx="1" ry="1"></rect>
+            <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path>
+            <path d="m9 14 2 2 4-4"></path>
+          </svg>
+          <span id="nav-exams-label">পরীক্ষা</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="simulations">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10 2v7.527a2 2 0 0 1-.211.896L4.72 20.55a1 1 0 0 0 .9 1.45h12.76a1 1 0 0 0 .9-1.45l-5.069-10.127A2 2 0 0 1 14 9.527V2"></path>
+            <path d="M8.5 2h7"></path>
+            <path d="M7 16h10"></path>
+          </svg>
+          <span id="nav-simulations-label">সিমুলেশন</span>
+        </button>
+        <button type="button" class="nav-item" data-tab="profile">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <span id="nav-profile-label">প্রোফাইল</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Reusable Bottom Sheet / Modal -->
+    <div id="sheet-backdrop" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <div id="sheet-modal" class="sheet-modal">
+        <div class="sheet-handle" aria-hidden="true"></div>
+        <div class="sheet-header">
+          <h2 id="sheet-title" class="sheet-title"></h2>
+          <button type="button" id="sheet-close-btn" class="icon-btn" aria-label="Close">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18"></path>
+              <path d="m6 6 12 12"></path>
+            </svg>
+          </button>
+        </div>
+        <div id="sheet-body" class="sheet-body"></div>
+      </div>
+    </div>
+
+    <!-- Full-Screen PDF Viewer -->
+    <div id="pdf-viewer" class="viewer-overlay hidden" role="dialog" aria-modal="true" aria-label="PDF Viewer">
+      <div class="viewer-topbar">
+        <button type="button" id="pdf-close-btn" class="icon-btn viewer-btn" aria-label="Close">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 12H5"></path>
+            <path d="m12 19-7-7 7-7"></path>
+          </svg>
+        </button>
+        <div id="pdf-viewer-title" class="viewer-title">Document.pdf</div>
+        <div class="viewer-topbar-actions">
+          <button type="button" id="pdf-fullscreen-btn" class="icon-btn viewer-btn" aria-label="Full Screen">
+            <svg class="icon-fs-enter" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <svg class="icon-fs-exit" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="4 14 10 14 10 20"></polyline>
+              <polyline points="20 10 14 10 14 4"></polyline>
+              <line x1="14" y1="10" x2="21" y2="3"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+          </button>
+          <button type="button" id="pdf-download-btn" class="icon-btn viewer-btn" aria-label="Download">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div id="pdf-stage" class="pdf-stage">
+        <div id="pdf-loading" class="viewer-loading hidden">
+          <div class="spinner"></div>
+          <span id="pdf-loading-text">লোড হচ্ছে...</span>
+        </div>
+        <div id="pdf-canvas-wrap" class="pdf-canvas-wrap hidden">
+          <canvas id="pdf-canvas" class="pdf-canvas"></canvas>
+        </div>
+        <iframe id="pdf-iframe" class="pdf-iframe hidden" title="PDF Preview"></iframe>
+      </div>
+      <button type="button" id="pdf-fs-exit-btn" class="viewer-fs-exit-btn" aria-label="Exit Full Screen">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="4 14 10 14 10 20"></polyline>
+          <polyline points="20 10 14 10 14 4"></polyline>
+          <line x1="14" y1="10" x2="21" y2="3"></line>
+          <line x1="3" y1="21" x2="10" y2="14"></line>
+        </svg>
+      </button>
+      <div id="pdf-fs-pager" class="viewer-fs-pager hidden">
+        <button type="button" id="pdf-fs-prev-btn" class="icon-btn viewer-btn" aria-label="Previous Page">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </button>
+        <span id="pdf-fs-page-info" class="tabular-text viewer-counter">1 / 1</span>
+        <button type="button" id="pdf-fs-next-btn" class="icon-btn viewer-btn" aria-label="Next Page">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+        </button>
+      </div>
+      <div id="pdf-controls" class="viewer-bottombar">
+        <button type="button" id="pdf-prev-btn" class="icon-btn viewer-btn" aria-label="Previous Page">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </button>
+        <span id="pdf-page-info" class="tabular-text viewer-counter">1 / 1</span>
+        <button type="button" id="pdf-next-btn" class="icon-btn viewer-btn" aria-label="Next Page">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+        </button>
+        <div class="viewer-divider"></div>
+        <button type="button" id="pdf-zoom-out" class="icon-btn viewer-btn" aria-label="Zoom Out">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            <line x1="8" y1="11" x2="14" y2="11"></line>
+          </svg>
+        </button>
+        <button type="button" id="pdf-zoom-reset" class="icon-btn viewer-btn viewer-zoom-btn tabular-text" aria-label="Fit Width">
+          <span id="pdf-zoom-info">100%</span>
+        </button>
+        <button type="button" id="pdf-zoom-in" class="icon-btn viewer-btn" aria-label="Zoom In">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            <line x1="11" y1="8" x2="11" y2="14"></line>
+            <line x1="8" y1="11" x2="14" y2="11"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Full-Screen Image Viewer (Pinch-Zoom + Swipe) -->
+    <div id="image-viewer" class="viewer-overlay hidden" role="dialog" aria-modal="true" aria-label="Image Viewer">
+      <div class="viewer-topbar">
+        <button type="button" id="img-close-btn" class="icon-btn viewer-btn" aria-label="Close">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 12H5"></path>
+            <path d="m12 19-7-7 7-7"></path>
+          </svg>
+        </button>
+        <div id="img-viewer-title" class="viewer-title">Image</div>
+        <div class="viewer-topbar-actions">
+          <button type="button" id="img-fullscreen-btn" class="icon-btn viewer-btn" aria-label="Full Screen">
+            <svg class="icon-fs-enter" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <svg class="icon-fs-exit" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="4 14 10 14 10 20"></polyline>
+              <polyline points="20 10 14 10 14 4"></polyline>
+              <line x1="14" y1="10" x2="21" y2="3"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+          </button>
+          <button type="button" id="img-download-btn" class="icon-btn viewer-btn" aria-label="Download">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div id="img-stage" class="img-stage">
+        <div id="img-loading" class="viewer-loading hidden">
+          <div class="spinner"></div>
+        </div>
+        <img id="img-preview-el" class="img-preview-el" alt="" draggable="false" />
+        <button type="button" id="img-prev-btn" class="img-nav-arrow img-nav-prev" aria-label="Previous Image">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6"></polyline>
+          </svg>
+        </button>
+        <button type="button" id="img-next-btn" class="img-nav-arrow img-nav-next" aria-label="Next Image">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="9 18 15 12 9 6"></polyline>
+          </svg>
+        </button>
+      </div>
+      <button type="button" id="img-fs-exit-btn" class="viewer-fs-exit-btn" aria-label="Exit Full Screen">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="4 14 10 14 10 20"></polyline>
+          <polyline points="20 10 14 10 14 4"></polyline>
+          <line x1="14" y1="10" x2="21" y2="3"></line>
+          <line x1="3" y1="21" x2="10" y2="14"></line>
+        </svg>
+      </button>
+      <div class="viewer-bottombar">
+        <span id="img-counter" class="tabular-text viewer-counter">1 / 1</span>
+        <div class="viewer-divider"></div>
+        <button type="button" id="img-zoom-out" class="icon-btn viewer-btn" aria-label="Zoom Out">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+        </button>
+        <button type="button" id="img-zoom-reset" class="icon-btn viewer-btn icon-btn-text" aria-label="Reset Zoom">1x</button>
+        <button type="button" id="img-zoom-in" class="icon-btn viewer-btn" aria-label="Zoom In">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Full-Screen Video Viewer -->
+    <div id="video-viewer" class="viewer-overlay hidden" role="dialog" aria-modal="true" aria-label="Video Player">
+      <div class="viewer-topbar">
+        <button type="button" id="vid-close-btn" class="icon-btn viewer-btn" aria-label="Close">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 12H5"></path>
+            <path d="m12 19-7-7 7-7"></path>
+          </svg>
+        </button>
+        <div id="vid-viewer-title" class="viewer-title">Video</div>
+        <div class="viewer-topbar-actions">
+          <button type="button" id="vid-fullscreen-btn" class="icon-btn viewer-btn" aria-label="Full Screen">
+            <svg class="icon-fs-enter" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <polyline points="9 21 3 21 3 15"></polyline>
+              <line x1="21" y1="3" x2="14" y2="10"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+            <svg class="icon-fs-exit" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="4 14 10 14 10 20"></polyline>
+              <polyline points="20 10 14 10 14 4"></polyline>
+              <line x1="14" y1="10" x2="21" y2="3"></line>
+              <line x1="3" y1="21" x2="10" y2="14"></line>
+            </svg>
+          </button>
+          <button type="button" id="vid-download-btn" class="icon-btn viewer-btn" aria-label="Download">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div class="video-stage">
+        <div id="vid-loading" class="viewer-loading hidden">
+          <div class="spinner"></div>
+        </div>
+        <video id="video-player-el" class="video-player-el" controls playsinline></video>
+      </div>
+      <button type="button" id="vid-fs-exit-btn" class="viewer-fs-exit-btn" aria-label="Exit Full Screen">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="4 14 10 14 10 20"></polyline>
+          <polyline points="20 10 14 10 14 4"></polyline>
+          <line x1="14" y1="10" x2="21" y2="3"></line>
+          <line x1="3" y1="21" x2="10" y2="14"></line>
+        </svg>
+      </button>
+      <div class="viewer-bottombar">
+        <label for="vid-speed-select" class="speed-label" id="vid-speed-label">গতি:</label>
+        <select id="vid-speed-select" class="speed-select">
+          <option value="0.5">0.5x</option>
+          <option value="0.75">0.75x</option>
+          <option value="1" selected>1.0x</option>
+          <option value="1.25">1.25x</option>
+          <option value="1.5">1.5x</option>
+          <option value="2">2.0x</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- Dedicated Home Simulation Folder Modal & Overlay Root -->
+    <div id="home-sim-root"></div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>
